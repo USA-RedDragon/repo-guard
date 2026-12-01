@@ -1,0 +1,108 @@
+name: ci
+
+concurrency:
+  group: '${{ github.workflow }} @ ${{ github.ref }}'
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+on:
+  pull_request:
+  push:
+    branches:
+      - '**'
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+jobs:
+  test:
+    name: Test ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-24.04
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04-arm
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Test
+        run: |
+          rustup target add ${{ matrix.target }}
+          cargo test --all --target ${{ matrix.target }} --release
+
+  clippy:
+    name: Clippy
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Run Clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+
+  config-docs:
+    permissions:
+      contents: read
+    uses: USA-RedDragon/reusable-actions/.github/workflows/configulator-docs.yaml@ff5d8c9d1d9fda2d1ca4cb4325987a429db9a85a # v2.0.39
+    with:
+      language: rust
+      type: AppConfig
+      env-prefix: REPO_GUARD_
+      env-separator: _
+      app-id: ${{ vars.AUTO_COMMIT_APP_ID }}
+    secrets:
+      app-key: ${{ secrets.AUTO_COMMIT_APP_KEY }}
+
+  test-results:
+    if: always()
+    needs: [ test, clippy ]
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          results=("${{ needs.test.result }}" "${{ needs.clippy.result }}")
+          for result in "${results[@]}"; do
+            if [[ "$result" != "success" && "$result" != "skipped" ]]; then
+              echo "One or more jobs failed" >&2
+              exit 1
+            fi
+          done
+          echo "All tests passed"
+
+  version:
+    name: Determine version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.VERSION }}
+    steps:
+      - name: Determine version
+        id: version
+        run: |
+          # push to deploy branch returns dev-$SHA
+          # tag pushes return the tag
+          SHA="$(cut -c-8 <<< "$GITHUB_SHA")"
+          if [[ "$GITHUB_REF_NAME" == "main" ]]; then
+            echo "VERSION=dev-${SHA}" >> $GITHUB_OUTPUT
+          elif [[ "$GITHUB_REF" == 'refs/tags/'* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+            echo "VERSION=${VERSION}-${SHA}" >> $GITHUB_OUTPUT
+          fi
+      - name: Print version
+        run: |
+          echo Building version: ${{ steps.version.outputs.VERSION }}
+
+  docker:
+    needs: [version]
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+    uses: USA-RedDragon/reusable-actions/.github/workflows/docker-ci.yaml@ff5d8c9d1d9fda2d1ca4cb4325987a429db9a85a # v2.0.39
+    with:
+      push: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) }}
+      build-args: |
+        PKG_VERSION=${{ needs.version.outputs.version }}
+        GIT_COMMIT=${{ github.sha }}

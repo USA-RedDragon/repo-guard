@@ -19,12 +19,7 @@ jobs:
     name: docgen
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: go.mod
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Check the generated parts of the docs
-        run: go run github.com/USA-RedDragon/docgen@v0.1.0 check -diff
+        uses: USA-RedDragon/docgen@v0.1.0
