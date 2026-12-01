@@ -40,10 +40,11 @@ policy:
   # always suggest updating pull request branches
   allow-update-branch: true
   ruleset:
-    # id: 0
-    # name: ""
-    # target: ""
-    # enforcement: ""
-    # conditions: ""
-    # bypass: []
-    # rules: []
+    # create a default-branch ruleset on repositories that have no ruleset or branch protection for it
+    enabled: true
+    # name of the ruleset to create
+    name: "main"
+    # GitHub App ID allowed to bypass the ruleset; 0 for none
+    bypass-integration: 2006392
+    # repository names that never get a ruleset, such as ones a workflow pushes to the default branch of
+    # exclude: []
