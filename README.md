@@ -71,11 +71,13 @@ Options:
       --policy.allow-update-branch[=<policy.allow-update-branch>]
           always suggest updating pull request branches [default: true]
       --policy.ruleset.enabled[=<policy.ruleset.enabled>]
-          create a default-branch ruleset on repositories that have no ruleset or branch protection for it [default: true]
+          create a default-branch ruleset on repositories that have no ruleset for it [default: true]
       --policy.ruleset.name <policy.ruleset.name>
           name of the ruleset to create [default: main]
       --policy.ruleset.bypass-integration <policy.ruleset.bypass-integration>
           GitHub App ID allowed to bypass the ruleset; 0 for none [default: 2006392]
+      --policy.ruleset.convert-classic[=<policy.ruleset.convert-classic>]
+          replace classic branch protection on the default branch with a ruleset that enforces the same rules [default: true]
       --policy.ruleset.exclude <policy.ruleset.exclude>
           repository names that never get a ruleset, such as ones a workflow pushes to the default branch of
   -h, --help
