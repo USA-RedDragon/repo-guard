@@ -162,12 +162,12 @@ pub struct Policy {
     pub allow_update_branch: bool,
 
     #[configulator(name = "ruleset", nested)]
-    pub ruleset: Ruleset,
+    pub ruleset: RulesetPolicy,
 }
 
 /// The default-branch ruleset created on repositories that have no protection.
 #[derive(Config, Debug, Default, Clone)]
-pub struct Ruleset {
+pub struct RulesetPolicy {
     #[configulator(
         name = "enabled",
         default = "true",

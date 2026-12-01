@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use repo_guard::config::{
-    FORK_APPROVAL_ALL_EXTERNAL, FORK_APPROVAL_FIRST_TIME, Policy, Ruleset as RulesetPolicy,
+    FORK_APPROVAL_ALL_EXTERNAL, FORK_APPROVAL_FIRST_TIME, Policy, RulesetPolicy,
 };
 use repo_guard::github::{self, Conditions, RefName, Repo, Ruleset};
 use repo_guard::guard::{Api, Guard, Summary};
