@@ -26,6 +26,7 @@ RUN export RUST_TARGET="$(cat /tmp/rust_target)" && \
     export CROSS_CC="$(cat /tmp/cc)" && \
     export CC_$(echo "${RUST_TARGET}" | tr '-' '_')="${CROSS_CC}" && \
     export CARGO_TARGET_$(echo "${RUST_TARGET}" | tr '-' '_' | tr '[:lower:]' '[:upper:]')_LINKER="${CROSS_CC}" && \
+    export RUSTUP_TOOLCHAIN="${RUST_VERSION}" && \
     export PKG_VERSION="${PKG_VERSION}" && \
     export GIT_COMMIT="${GIT_COMMIT}" && \
     cargo build --release --target "${RUST_TARGET}" && \
