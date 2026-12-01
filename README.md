@@ -7,7 +7,7 @@ It runs as a GitHub App. GitHub sends a `repository` webhook when a repository i
 What it does to each public, non-archived repository:
 
 - Sets the merge settings in `policy.*` (defaults: no merge commits, squash and rebase on, auto-merge on, delete branch on merge on, update branch on).
-- Sets the fork pull request approval policy (default: all external contributors). This also applies to forks.
+- Sets the fork pull request approval policy (default: <!-- docgen:const pkg=internal/config name=ForkApprovalAllExternal print=raw -->`all_external_contributors`<!-- /docgen:const -->). This also applies to forks.
 - Creates a ruleset on the default branch when the repository has no ruleset covering it and no classic branch protection. The ruleset blocks deletion and force pushes and requires pull requests with resolved review threads, with repository admins and `policy.ruleset.bypass-integration` allowed to bypass it. Existing rulesets are never changed.
 
 Private and archived repositories are skipped. GitHub does not allow the fork approval setting on private repositories.
@@ -17,6 +17,52 @@ Private and archived repositories are skipped. GitHub does not allow the fork ap
 `repo-guard` serves `POST /webhook` and `GET /healthz`. `repo-guard sweep` checks every repository once and exits. Add `--dry-run` to either to log the changes without making them.
 
 The GitHub App needs repository permissions Administration (read and write) and Metadata (read), subscribes to the Repository event, and must be installed on all repositories of the account. Deliveries are verified with the webhook secret.
+
+## Usage
+
+<!-- docgen:usage cmd=. -->
+```text
+Keeps repository settings, fork approval and rulesets at a fixed policy
+
+Usage:
+  repo-guard [flags]
+  repo-guard [command]
+
+Available Commands:
+  completion  Generate the autocompletion script for the specified shell
+  help        Help about any command
+  sweep       Check every repository once and exit
+
+Flags:
+  -c, --config string                                config file (default "config.yaml")
+      --dry-run[=true|false]                         log the changes that would be made without making them
+      --github.api-url string                        GitHub API base URL (default "https://api.github.com")
+      --github.app-id int                            GitHub App ID
+      --github.owner string                          account whose repositories are guarded (default "USA-RedDragon")
+      --github.private-key string                    GitHub App private key, PEM
+      --github.webhook-secret string                 secret GitHub signs webhook deliveries with
+  -h, --help[=true|false]                            help for repo-guard
+      --http.host string                             listen address (default "[::]")
+  -p, --http.port uint16                             listen port (default 8080)
+      --log-level string                             log level: debug, info, warn or error (default "info")
+      --policy.allow-auto-merge[=true|false]         allow auto-merge on pull requests (default true)
+      --policy.allow-merge-commit[=true|false]       allow merge commits on pull requests
+      --policy.allow-rebase-merge[=true|false]       allow rebase merging pull requests (default true)
+      --policy.allow-squash-merge[=true|false]       allow squash merging pull requests (default true)
+      --policy.allow-update-branch[=true|false]      always suggest updating pull request branches (default true)
+      --policy.delete-branch-on-merge[=true|false]   delete head branches after pull requests merge (default true)
+      --policy.fork-approval string                  who needs approval before fork pull request workflows run: first_time_contributors_new_to_github, first_time_contributors or all_external_contributors (default "all_external_contributors")
+      --policy.ruleset.bypass-integration int        GitHub App ID allowed to bypass the ruleset; 0 for none (default 2006392)
+      --policy.ruleset.enabled[=true|false]          create a default-branch ruleset on repositories that have no ruleset or branch protection for it (default true)
+      --policy.ruleset.exclude strings               repository names that never get a ruleset, such as ones a workflow pushes to the default branch of
+      --policy.ruleset.name string                   name of the ruleset to create (default "main")
+      --sweep.concurrency int                        repositories checked at the same time (default 4)
+      --sweep.interval duration                      time between full checks of every repository; 0 turns the periodic check off (default 24h0m0s)
+  -v, --version[=true|false]                         version for repo-guard
+
+Use "repo-guard [command] --help" for more information about a command.
+```
+<!-- /docgen:usage -->
 
 ## Configuration
 
