@@ -46,3 +46,5 @@ policy:
     name: "main"
     # GitHub App ID allowed to bypass the ruleset; 0 for none
     bypass-integration: 2006392
+    # repository names that never get a ruleset, such as ones a workflow pushes to the default branch of
+    # exclude: []

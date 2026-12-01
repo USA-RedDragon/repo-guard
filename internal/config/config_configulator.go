@@ -40,9 +40,10 @@ type sweepShadow struct {
 }
 
 type rulesetShadow struct {
-	Enabled           *bool   `json:"enabled"            toml:"enabled"            yaml:"enabled"`
-	Name              *string `json:"name"               toml:"name"               yaml:"name"`
-	BypassIntegration *int64  `json:"bypass-integration" toml:"bypass-integration" yaml:"bypass-integration"`
+	Enabled           *bool     `json:"enabled"            toml:"enabled"            yaml:"enabled"`
+	Name              *string   `json:"name"               toml:"name"               yaml:"name"`
+	BypassIntegration *int64    `json:"bypass-integration" toml:"bypass-integration" yaml:"bypass-integration"`
+	Exclude           *[]string `json:"exclude"            toml:"exclude"            yaml:"exclude"`
 }
 
 type policyShadow struct {
@@ -225,6 +226,10 @@ func (s *configShadow) applyTo(cfg *Config, _ string, set configulator.SetOrigin
 			if s.Policy.Ruleset.BypassIntegration != nil {
 				cfg.Policy.Ruleset.BypassIntegration = *s.Policy.Ruleset.BypassIntegration
 				set("policy.ruleset.bypass-integration", configulator.LayerFile, file)
+			}
+			if s.Policy.Ruleset.Exclude != nil {
+				cfg.Policy.Ruleset.Exclude = *s.Policy.Ruleset.Exclude
+				set("policy.ruleset.exclude", configulator.LayerFile, file)
 			}
 		}
 	}
@@ -433,6 +438,11 @@ func configApplyEnv(cfg *Config, ec configulator.EnvContext, set configulator.Se
 		cfg.Policy.Ruleset.BypassIntegration = p
 		set("policy.ruleset.bypass-integration", configulator.LayerEnv, n)
 	}
+	if n, v, ok := impl.LookupEnv(ec.Getenv, ec.Opts.Prefix, ec.Opts.Separator, "policy", "ruleset", "exclude"); ok {
+		lst := impl.SplitList(v, ec.ArraySeparator)
+		cfg.Policy.Ruleset.Exclude = lst
+		set("policy.ruleset.exclude", configulator.LayerEnv, n)
+	}
 	return nil
 }
 
@@ -467,8 +477,9 @@ func configRegisterPFlags(fs *pflag.FlagSet, o *cpflag.Options) error {
 		"policy" + o.Separator + "ruleset" + o.Separator + "enabled",
 		"policy" + o.Separator + "ruleset" + o.Separator + "name",
 		"policy" + o.Separator + "ruleset" + o.Separator + "bypass-integration",
+		"policy" + o.Separator + "ruleset" + o.Separator + "exclude",
 	}
-	shorts := []string{"", "", "", "p", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""}
+	shorts := []string{"", "", "", "p", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""}
 	for i, name := range names {
 		if f := fs.Lookup(name); f != nil {
 			return &configulator.FlagConflictError{
@@ -513,6 +524,7 @@ func configRegisterPFlags(fs *pflag.FlagSet, o *cpflag.Options) error {
 	fs.Bool(names[18], true, "create a default-branch ruleset on repositories that have no ruleset or branch protection for it")
 	fs.String(names[19], "main", "name of the ruleset to create")
 	fs.Int64(names[20], 2006392, "GitHub App ID allowed to bypass the ruleset; 0 for none")
+	fs.StringSlice(names[21], nil, "repository names that never get a ruleset, such as ones a workflow pushes to the default branch of")
 	return nil
 }
 
@@ -768,6 +780,18 @@ func configApplyPFlags(cfg *Config, fs *pflag.FlagSet, o *cpflag.Options, _ stri
 		}
 		cfg.Policy.Ruleset.BypassIntegration = v
 		set("policy.ruleset.bypass-integration", configulator.LayerCLI, "--"+n)
+	}
+	if n := "policy" + o.Separator + "ruleset" + o.Separator + "exclude"; fs.Changed(n) {
+		v, err := fs.GetStringSlice(n)
+		if err != nil {
+			return &configulator.ParseError{
+				Err:    err,
+				Path:   "policy.ruleset.exclude",
+				Source: "--" + n,
+			}
+		}
+		cfg.Policy.Ruleset.Exclude = v
+		set("policy.ruleset.exclude", configulator.LayerCLI, "--"+n)
 	}
 	return nil
 }
@@ -1315,6 +1339,36 @@ func (s *rulesetShadow) decodeJSON(dec *jsontext.Decoder, path string) error {
 			default:
 				return configJSONError(path+".bypass-integration", v, fmt.Errorf("expected a number, got %v", v.Kind()))
 			}
+		case "exclude":
+			if dec.PeekKind() == jsontext.KindNull {
+				if _, err := dec.ReadToken(); err != nil {
+					return err
+				}
+			} else {
+				open, err := dec.ReadToken()
+				if err != nil {
+					return err
+				}
+				if open.Kind() != jsontext.KindBeginArray {
+					return configJSONError(path+".exclude", open, fmt.Errorf("expected an array, got %v", open.Kind()))
+				}
+				out := []string{}
+				for dec.PeekKind() != jsontext.KindEndArray {
+					v, err := dec.ReadToken()
+					if err != nil {
+						return err
+					}
+					if v.Kind() != jsontext.KindString {
+						return configJSONError(path+".exclude"+"["+strconv.Itoa(len(out))+"]", v, fmt.Errorf("expected a string, got %v", v.Kind()))
+					}
+					el := v.String()
+					out = append(out, el)
+				}
+				if _, err := dec.ReadToken(); err != nil {
+					return err
+				}
+				s.Exclude = &out
+			}
 		default:
 			if reject, _ := json.GetOption(dec.Options(), json.RejectUnknownMembers); reject {
 				return &configulator.UnknownKeyError{Path: path + "." + configQuoteKey(key)}
@@ -1361,6 +1415,7 @@ func (c Config) PrintConfig() string {
 	fmt.Fprintf(&b, "policy.ruleset.enabled = %v\n", c.Policy.Ruleset.Enabled)
 	fmt.Fprintf(&b, "policy.ruleset.name = %v\n", c.Policy.Ruleset.Name)
 	fmt.Fprintf(&b, "policy.ruleset.bypass-integration = %v\n", c.Policy.Ruleset.BypassIntegration)
+	fmt.Fprintf(&b, "policy.ruleset.exclude = %v\n", c.Policy.Ruleset.Exclude)
 	return b.String()
 }
 

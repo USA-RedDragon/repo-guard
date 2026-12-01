@@ -72,9 +72,10 @@ type Policy struct {
 
 // Ruleset is the default-branch ruleset created on repositories that have no protection.
 type Ruleset struct {
-	Enabled           bool   `name:"enabled" default:"true" description:"create a default-branch ruleset on repositories that have no ruleset or branch protection for it"`
-	Name              string `name:"name" default:"main" description:"name of the ruleset to create"`
-	BypassIntegration int64  `name:"bypass-integration" default:"2006392" description:"GitHub App ID allowed to bypass the ruleset; 0 for none"`
+	Enabled           bool     `name:"enabled" default:"true" description:"create a default-branch ruleset on repositories that have no ruleset or branch protection for it"`
+	Name              string   `name:"name" default:"main" description:"name of the ruleset to create"`
+	BypassIntegration int64    `name:"bypass-integration" default:"2006392" description:"GitHub App ID allowed to bypass the ruleset; 0 for none"`
+	Exclude           []string `name:"exclude" description:"repository names that never get a ruleset, such as ones a workflow pushes to the default branch of"`
 }
 
 // ErrInvalid is returned for an invalid configuration value.

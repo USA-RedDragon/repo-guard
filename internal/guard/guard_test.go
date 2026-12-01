@@ -275,3 +275,25 @@ func TestSweepSummary(t *testing.T) {
 		t.Errorf("summary = %+v", sum)
 	}
 }
+
+func TestRulesetExclude(t *testing.T) {
+	t.Parallel()
+	f := newFake(compliant("pushed-to"), compliant("normal"))
+	p := policy()
+	p.Ruleset.Exclude = []string{"Pushed-To"}
+	g := guard.New(f, p, false, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	for _, n := range []string{"pushed-to", "normal"} {
+		if res := g.Reconcile(context.Background(), "alice/"+n); res.Err != nil {
+			t.Fatal(res.Err)
+		}
+	}
+	if _, ok := f.created["alice/pushed-to"]; ok {
+		t.Error("excluded repo got a ruleset")
+	}
+	if _, ok := f.created["alice/normal"]; !ok {
+		t.Error("other repo did not get a ruleset")
+	}
+	if f.policySet["alice/pushed-to"] == "" {
+		t.Error("excluded repo should still get fork approval")
+	}
+}

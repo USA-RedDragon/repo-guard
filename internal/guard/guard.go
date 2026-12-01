@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/USA-RedDragon/repo-guard/internal/config"
@@ -90,13 +91,17 @@ func (g *Guard) Reconcile(ctx context.Context, fullName string) Result {
 		res.Err = err
 		return res
 	}
-	if !repo.Fork && g.policy.Ruleset.Enabled {
+	if !repo.Fork && g.policy.Ruleset.Enabled && !g.excluded(repo.Name) {
 		if err := g.ruleset(ctx, repo, &res); err != nil {
 			res.Err = err
 			return res
 		}
 	}
 	return res
+}
+
+func (g *Guard) excluded(name string) bool {
+	return slices.ContainsFunc(g.policy.Ruleset.Exclude, func(e string) bool { return strings.EqualFold(e, name) })
 }
 
 func (g *Guard) settings(ctx context.Context, repo github.Repo, res *Result) error {
