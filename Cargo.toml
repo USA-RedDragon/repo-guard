@@ -13,7 +13,7 @@ unsafe_code = "forbid"
 [dependencies]
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "tokio"] }
 clap = "=4.6.10"
-configulator-rs = "=0.5.0"
+configulator-rs = "=0.5.2"
 hex = "=0.4.3"
 hmac = "=0.13.0"
 jsonwebtoken = { version = "=12.0.0", default-features = false, features = ["rust_crypto", "use_pem"] }
@@ -30,7 +30,7 @@ tracing-subscriber = { version = "=0.3.23", features = ["env-filter"] }
 
 [dev-dependencies]
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "tokio", "json"] }
-configulator-rs = { version = "=0.5.0", features = ["testing"] }
+configulator-rs = { version = "=0.5.2", features = ["testing"] }
 
 [profile.dev]
 debug = "line-tables-only"
