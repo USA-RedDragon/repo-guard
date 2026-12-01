@@ -1,0 +1,48 @@
+# Sample configuration
+# log level: debug, info, warn or error
+log-level: "info"
+# log the changes that would be made without making them
+dry-run: false
+http:
+  # listen address
+  host: "[::]"
+  # listen port
+  port: 8080
+github:
+  # GitHub API base URL
+  api-url: "https://api.github.com"
+  # account whose repositories are guarded
+  owner: "USA-RedDragon"
+  # GitHub App ID
+  # app-id: 0
+  # GitHub App private key, PEM
+  # private-key: "(secret)"
+  # secret GitHub signs webhook deliveries with
+  # webhook-secret: "(secret)"
+sweep:
+  # time between full checks of every repository; 0 turns the periodic check off
+  interval: "24h"
+  # repositories checked at the same time
+  concurrency: 4
+policy:
+  # who needs approval before fork pull request workflows run: first_time_contributors_new_to_github, first_time_contributors or all_external_contributors
+  fork-approval: "all_external_contributors"
+  # allow merge commits on pull requests
+  allow-merge-commit: false
+  # allow squash merging pull requests
+  allow-squash-merge: true
+  # allow rebase merging pull requests
+  allow-rebase-merge: true
+  # allow auto-merge on pull requests
+  allow-auto-merge: true
+  # delete head branches after pull requests merge
+  delete-branch-on-merge: true
+  # always suggest updating pull request branches
+  allow-update-branch: true
+  ruleset:
+    # create a default-branch ruleset on repositories that have no ruleset or branch protection for it
+    enabled: true
+    # name of the ruleset to create
+    name: "main"
+    # GitHub App ID allowed to bypass the ruleset; 0 for none
+    bypass-integration: 2006392

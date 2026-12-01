@@ -1,0 +1,49 @@
+# repo-guard
+
+Keeps every public repository of one GitHub account at a fixed policy: pull request merge settings, who needs approval before fork pull request workflows run, and a default-branch ruleset on repositories that have no branch protection.
+
+It runs as a GitHub App. GitHub sends a `repository` webhook when a repository is created, made public, transferred or edited, and `installation_repositories` when the app gains access to more repositories. repo-guard checks that repository and changes only what differs. It also checks every repository on a timer, which repairs changes made while it was down.
+
+What it does to each public, non-archived repository:
+
+- Sets the merge settings in `policy.*` (defaults: no merge commits, squash and rebase on, auto-merge on, delete branch on merge on, update branch on).
+- Sets the fork pull request approval policy (default: all external contributors). This also applies to forks.
+- Creates a ruleset on the default branch when the repository has no ruleset covering it and no classic branch protection. The ruleset blocks deletion and force pushes and requires pull requests with resolved review threads, with repository admins and `policy.ruleset.bypass-integration` allowed to bypass it. Existing rulesets are never changed.
+
+Private and archived repositories are skipped. GitHub does not allow the fork approval setting on private repositories.
+
+## Running
+
+`repo-guard` serves `POST /webhook` and `GET /healthz`. `repo-guard sweep` checks every repository once and exits. Add `--dry-run` to either to log the changes without making them.
+
+The GitHub App needs repository permissions Administration (read and write) and Metadata (read), subscribes to the Repository event, and must be installed on all repositories of the account. Deliveries are verified with the webhook secret.
+
+## Configuration
+
+<!-- configulator:begin -->
+
+| Key                                 | Type    | Default                     | Environment                                    | Flag                                  | Description                                                                                                                                            |
+|-------------------------------------|---------|-----------------------------|------------------------------------------------|---------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `log-level`                         | string  | `info`                      | `REPO_GUARD_LOG_LEVEL`                         | `--log-level`                         | log level: debug, info, warn or error                                                                                                                  |
+| `dry-run`                           | boolean | `false`                     | `REPO_GUARD_DRY_RUN`                           | `--dry-run`                           | log the changes that would be made without making them                                                                                                 |
+| `http.host`                         | string  | `[::]`                      | `REPO_GUARD_HTTP_HOST`                         | `--http.host`                         | listen address                                                                                                                                         |
+| `http.port`                         | integer | `8080`                      | `REPO_GUARD_HTTP_PORT`                         | `-p`, `--http.port`                   | listen port                                                                                                                                            |
+| `github.api-url`                    | string  | `https://api.github.com`    | `REPO_GUARD_GITHUB_API_URL`                    | `--github.api-url`                    | GitHub API base URL                                                                                                                                    |
+| `github.owner`                      | string  | `USA-RedDragon`             | `REPO_GUARD_GITHUB_OWNER`                      | `--github.owner`                      | account whose repositories are guarded                                                                                                                 |
+| `github.app-id`                     | integer |                             | `REPO_GUARD_GITHUB_APP_ID`                     | `--github.app-id`                     | GitHub App ID (required)                                                                                                                               |
+| `github.private-key`                | string  |                             | `REPO_GUARD_GITHUB_PRIVATE_KEY`                | `--github.private-key`                | GitHub App private key, PEM (required) (secret)                                                                                                        |
+| `github.webhook-secret`             | string  |                             | `REPO_GUARD_GITHUB_WEBHOOK_SECRET`             | `--github.webhook-secret`             | secret GitHub signs webhook deliveries with (required) (secret)                                                                                        |
+| `sweep.interval`                    | string  | `24h`                       | `REPO_GUARD_SWEEP_INTERVAL`                    | `--sweep.interval`                    | time between full checks of every repository; 0 turns the periodic check off                                                                           |
+| `sweep.concurrency`                 | integer | `4`                         | `REPO_GUARD_SWEEP_CONCURRENCY`                 | `--sweep.concurrency`                 | repositories checked at the same time                                                                                                                  |
+| `policy.fork-approval`              | string  | `all_external_contributors` | `REPO_GUARD_POLICY_FORK_APPROVAL`              | `--policy.fork-approval`              | who needs approval before fork pull request workflows run: first_time_contributors_new_to_github, first_time_contributors or all_external_contributors |
+| `policy.allow-merge-commit`         | boolean | `false`                     | `REPO_GUARD_POLICY_ALLOW_MERGE_COMMIT`         | `--policy.allow-merge-commit`         | allow merge commits on pull requests                                                                                                                   |
+| `policy.allow-squash-merge`         | boolean | `true`                      | `REPO_GUARD_POLICY_ALLOW_SQUASH_MERGE`         | `--policy.allow-squash-merge`         | allow squash merging pull requests                                                                                                                     |
+| `policy.allow-rebase-merge`         | boolean | `true`                      | `REPO_GUARD_POLICY_ALLOW_REBASE_MERGE`         | `--policy.allow-rebase-merge`         | allow rebase merging pull requests                                                                                                                     |
+| `policy.allow-auto-merge`           | boolean | `true`                      | `REPO_GUARD_POLICY_ALLOW_AUTO_MERGE`           | `--policy.allow-auto-merge`           | allow auto-merge on pull requests                                                                                                                      |
+| `policy.delete-branch-on-merge`     | boolean | `true`                      | `REPO_GUARD_POLICY_DELETE_BRANCH_ON_MERGE`     | `--policy.delete-branch-on-merge`     | delete head branches after pull requests merge                                                                                                         |
+| `policy.allow-update-branch`        | boolean | `true`                      | `REPO_GUARD_POLICY_ALLOW_UPDATE_BRANCH`        | `--policy.allow-update-branch`        | always suggest updating pull request branches                                                                                                          |
+| `policy.ruleset.enabled`            | boolean | `true`                      | `REPO_GUARD_POLICY_RULESET_ENABLED`            | `--policy.ruleset.enabled`            | create a default-branch ruleset on repositories that have no ruleset or branch protection for it                                                       |
+| `policy.ruleset.name`               | string  | `main`                      | `REPO_GUARD_POLICY_RULESET_NAME`               | `--policy.ruleset.name`               | name of the ruleset to create                                                                                                                          |
+| `policy.ruleset.bypass-integration` | integer | `2006392`                   | `REPO_GUARD_POLICY_RULESET_BYPASS_INTEGRATION` | `--policy.ruleset.bypass-integration` | GitHub App ID allowed to bypass the ruleset; 0 for none                                                                                                |
+
+<!-- configulator:end -->
