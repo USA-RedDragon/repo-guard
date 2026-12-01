@@ -171,7 +171,7 @@ pub struct RulesetPolicy {
     #[configulator(
         name = "enabled",
         default = "true",
-        description = "create a default-branch ruleset on repositories that have no ruleset or branch protection for it"
+        description = "create a default-branch ruleset on repositories that have no ruleset for it"
     )]
     pub enabled: bool,
 
@@ -188,6 +188,13 @@ pub struct RulesetPolicy {
         description = "GitHub App ID allowed to bypass the ruleset; 0 for none"
     )]
     pub bypass_integration: u64,
+
+    #[configulator(
+        name = "convert-classic",
+        default = "true",
+        description = "replace classic branch protection on the default branch with a ruleset that enforces the same rules"
+    )]
+    pub convert_classic: bool,
 
     #[configulator(
         name = "exclude",

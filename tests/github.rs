@@ -96,7 +96,13 @@ async fn authenticates_caches_the_token_and_retries_once() {
     assert_eq!(counts.tokens.load(Ordering::SeqCst), 1);
     assert_eq!(counts.repo_calls.load(Ordering::SeqCst), 3);
 
-    assert!(!client.branch_protected("alice/nope", "main").await.unwrap());
+    assert!(
+        client
+            .branch_protection("alice/nope", "main")
+            .await
+            .unwrap()
+            .is_none()
+    );
     let err = client.repo("alice/missing").await.unwrap_err();
     assert!(err.is_status(StatusCode::NOT_FOUND), "{err}");
 }

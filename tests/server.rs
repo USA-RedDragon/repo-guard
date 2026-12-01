@@ -21,7 +21,7 @@ impl Api for Recorder {
         let _ = self.0.send(n.to_string());
         Ok(Repo {
             full_name: n.into(),
-            private: true,
+            archived: true,
             ..Repo::default()
         })
     }
@@ -40,8 +40,15 @@ impl Api for Recorder {
     async fn create_ruleset(&self, _: &str, _: &Ruleset) -> github::Result<()> {
         Ok(())
     }
-    async fn branch_protected(&self, _: &str, _: &str) -> github::Result<bool> {
-        Ok(false)
+    async fn branch_protection(
+        &self,
+        _: &str,
+        _: &str,
+    ) -> github::Result<Option<repo_guard::github::Protection>> {
+        Ok(None)
+    }
+    async fn delete_branch_protection(&self, _: &str, _: &str) -> github::Result<()> {
+        Ok(())
     }
 }
 

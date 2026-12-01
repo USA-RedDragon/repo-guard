@@ -115,6 +115,73 @@ pub struct Rule {
     pub parameters: Option<serde_json::Value>,
 }
 
+/// Classic branch protection, as GitHub returns it.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Protection {
+    #[serde(default)]
+    pub required_status_checks: Option<StatusChecks>,
+    #[serde(default)]
+    pub required_pull_request_reviews: Option<Reviews>,
+    #[serde(default)]
+    pub enforce_admins: Option<Enabled>,
+    #[serde(default)]
+    pub required_linear_history: Option<Enabled>,
+    #[serde(default)]
+    pub allow_force_pushes: Option<Enabled>,
+    #[serde(default)]
+    pub allow_deletions: Option<Enabled>,
+    #[serde(default)]
+    pub required_conversation_resolution: Option<Enabled>,
+    #[serde(default)]
+    pub required_signatures: Option<Enabled>,
+    #[serde(default)]
+    pub lock_branch: Option<Enabled>,
+    #[serde(default)]
+    pub block_creations: Option<Enabled>,
+    #[serde(default)]
+    pub restrictions: Option<serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Enabled {
+    #[serde(default)]
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct StatusChecks {
+    #[serde(default)]
+    pub strict: bool,
+    #[serde(default)]
+    pub checks: Vec<Check>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Check {
+    pub context: String,
+    #[serde(default)]
+    pub app_id: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Reviews {
+    #[serde(default)]
+    pub dismiss_stale_reviews: bool,
+    #[serde(default)]
+    pub require_code_owner_reviews: bool,
+    #[serde(default)]
+    pub required_approving_review_count: u32,
+    #[serde(default)]
+    pub require_last_push_approval: bool,
+}
+
+impl Protection {
+    /// Whether the flag is set; a missing flag is off.
+    pub fn on(flag: &Option<Enabled>) -> bool {
+        flag.as_ref().is_some_and(|f| f.enabled)
+    }
+}
+
 struct Token {
     value: String,
     expires: SystemTime,
@@ -405,9 +472,13 @@ impl Client {
         Ok(())
     }
 
-    /// Whether classic branch protection exists on the branch.
-    pub async fn branch_protected(&self, full_name: &str, branch: &str) -> Result<bool> {
-        let got: Result<serde_json::Value> = self
+    /// The classic branch protection of the branch, if any.
+    pub async fn branch_protection(
+        &self,
+        full_name: &str,
+        branch: &str,
+    ) -> Result<Option<Protection>> {
+        let got: Result<Protection> = self
             .request(
                 Method::GET,
                 &format!("/repos/{full_name}/branches/{branch}/protection"),
@@ -415,10 +486,21 @@ impl Client {
             )
             .await;
         match got {
-            Ok(_) => Ok(true),
-            Err(e) if e.is_status(StatusCode::NOT_FOUND) => Ok(false),
+            Ok(p) => Ok(Some(p)),
+            Err(e) if e.is_status(StatusCode::NOT_FOUND) => Ok(None),
             Err(e) => Err(e),
         }
+    }
+
+    pub async fn delete_branch_protection(&self, full_name: &str, branch: &str) -> Result<()> {
+        let _: serde_json::Value = self
+            .request(
+                Method::DELETE,
+                &format!("/repos/{full_name}/branches/{branch}/protection"),
+                None::<&()>,
+            )
+            .await?;
+        Ok(())
     }
 }
 

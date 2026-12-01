@@ -4,7 +4,9 @@ use std::sync::{Arc, Mutex};
 use repo_guard::config::{
     FORK_APPROVAL_ALL_EXTERNAL, FORK_APPROVAL_FIRST_TIME, Policy, RulesetPolicy,
 };
-use repo_guard::github::{self, Conditions, RefName, Repo, Ruleset};
+use repo_guard::github::{
+    self, Check, Conditions, Enabled, Protection, RefName, Repo, Reviews, Ruleset, StatusChecks,
+};
 use repo_guard::guard::{Api, Guard, Summary};
 use serde_json::{Value, json};
 
@@ -13,7 +15,8 @@ struct State {
     repos: HashMap<String, Repo>,
     fork_policy: HashMap<String, String>,
     rulesets: HashMap<String, Vec<Ruleset>>,
-    protected: HashMap<String, bool>,
+    protected: HashMap<String, Protection>,
+    unprotected: Vec<String>,
     updates: HashMap<String, Value>,
     created: HashMap<String, Ruleset>,
     policy_set: HashMap<String, String>,
@@ -40,7 +43,7 @@ impl Fake {
         f(&mut self.0.lock().unwrap())
     }
     fn writes(&self) -> usize {
-        self.state(|s| s.updates.len() + s.created.len() + s.policy_set.len())
+        self.state(|s| s.updates.len() + s.created.len() + s.policy_set.len() + s.unprotected.len())
     }
 }
 
@@ -84,8 +87,15 @@ impl Api for Fake {
         self.state(|s| s.created.insert(n.into(), r.clone()));
         Ok(())
     }
-    async fn branch_protected(&self, n: &str, _: &str) -> github::Result<bool> {
-        Ok(self.state(|s| s.protected.get(n).copied().unwrap_or(false)))
+    async fn branch_protection(&self, n: &str, _: &str) -> github::Result<Option<Protection>> {
+        Ok(self.state(|s| s.protected.get(n).cloned()))
+    }
+    async fn delete_branch_protection(&self, n: &str, _: &str) -> github::Result<()> {
+        self.state(|s| {
+            s.protected.remove(n);
+            s.unprotected.push(n.into());
+        });
+        Ok(())
     }
 }
 
@@ -101,6 +111,7 @@ fn policy() -> Policy {
             enabled: true,
             name: "main".into(),
             bypass_integration: 2006392,
+            convert_classic: true,
             exclude: Vec::new(),
         },
         ..Policy::default()
@@ -207,36 +218,171 @@ async fn forks_only_get_fork_approval() {
     });
 }
 
+fn on() -> Option<Enabled> {
+    Some(Enabled { enabled: true })
+}
+
+fn classic() -> Protection {
+    Protection {
+        required_status_checks: Some(StatusChecks {
+            strict: true,
+            checks: vec![Check {
+                context: "docker / docker".into(),
+                app_id: Some(15368),
+            }],
+        }),
+        required_pull_request_reviews: Some(Reviews {
+            dismiss_stale_reviews: true,
+            ..Reviews::default()
+        }),
+        required_linear_history: on(),
+        allow_force_pushes: on(),
+        required_conversation_resolution: on(),
+        ..Protection::default()
+    }
+}
+
 #[tokio::test]
-async fn existing_protection_blocks_a_new_ruleset() {
-    let f = Fake::with(vec![
-        compliant("covered"),
-        compliant("classic"),
-        compliant("other"),
-    ]);
+async fn existing_ruleset_for_the_default_branch_is_kept() {
+    let f = Fake::with(vec![compliant("covered"), compliant("other")]);
     f.state(|s| {
         s.rulesets
             .insert("alice/covered".into(), vec![covering("refs/heads/main")]);
-        s.protected.insert("alice/classic".into(), true);
         s.rulesets
             .insert("alice/other".into(), vec![covering("refs/heads/fdroid")]);
     });
     let g = Guard::new(f.clone(), policy(), false);
-    for n in ["covered", "classic", "other"] {
+    for n in ["covered", "other"] {
         assert!(g.reconcile(&format!("alice/{n}")).await.error.is_none());
     }
     f.state(|s| {
         assert!(!s.created.contains_key("alice/covered"));
-        assert!(!s.created.contains_key("alice/classic"));
         assert!(s.created.contains_key("alice/other"));
     });
+}
+
+#[tokio::test]
+async fn classic_protection_is_converted_with_the_same_rules() {
+    let f = Fake::with(vec![compliant("classic")]);
+    f.state(|s| {
+        s.protected.insert("alice/classic".into(), classic());
+    });
+    let out = Guard::new(f.clone(), policy(), false)
+        .reconcile("alice/classic")
+        .await;
+    assert!(out.error.is_none() && out.warnings.is_empty(), "{out:?}");
+    assert!(
+        out.changes
+            .contains(&"convert classic protection to ruleset main".to_string())
+    );
+    f.state(|s| {
+        assert_eq!(s.unprotected, ["alice/classic"]);
+        let rs = &s.created["alice/classic"];
+        let kinds: Vec<&str> = rs.rules.iter().map(|r| r.kind.as_str()).collect();
+        assert_eq!(
+            kinds,
+            [
+                "deletion",
+                "required_linear_history",
+                "required_status_checks",
+                "pull_request"
+            ]
+        );
+        assert_eq!(
+            rs.rules[2].parameters.as_ref().unwrap(),
+            &json!({
+                "strict_required_status_checks_policy": true,
+                "do_not_enforce_on_create": false,
+                "required_status_checks": [{"context": "docker / docker", "integration_id": 15368}],
+            })
+        );
+        let pr = rs.rules[3].parameters.as_ref().unwrap();
+        assert_eq!(pr["required_review_thread_resolution"], json!(true));
+        assert_eq!(pr["dismiss_stale_reviews_on_push"], json!(true));
+        assert_eq!(pr["allowed_merge_methods"], json!(["squash", "rebase"]));
+        assert_eq!(rs.bypass.len(), 2);
+    });
+}
+
+#[tokio::test]
+async fn classic_protection_that_blocks_force_pushes_keeps_blocking_them() {
+    let f = Fake::with(vec![compliant("strict")]);
+    let mut p = classic();
+    p.allow_force_pushes = None;
+    p.required_pull_request_reviews = None;
+    f.state(|s| {
+        s.protected.insert("alice/strict".into(), p);
+    });
+    let out = Guard::new(f.clone(), policy(), false)
+        .reconcile("alice/strict")
+        .await;
+    assert_eq!(out.warnings.len(), 1, "{out:?}");
+    f.state(|s| {
+        let kinds: Vec<&str> = s.created["alice/strict"]
+            .rules
+            .iter()
+            .map(|r| r.kind.as_str())
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                "deletion",
+                "non_fast_forward",
+                "required_linear_history",
+                "required_status_checks"
+            ]
+        );
+    });
+}
+
+#[tokio::test]
+async fn classic_protection_a_ruleset_cannot_match_is_left_alone() {
+    let f = Fake::with(vec![compliant("admins")]);
+    let mut p = classic();
+    p.enforce_admins = on();
+    f.state(|s| {
+        s.protected.insert("alice/admins".into(), p);
+    });
+    let out = Guard::new(f.clone(), policy(), false)
+        .reconcile("alice/admins")
+        .await;
+    assert!(out.error.is_none());
+    assert_eq!(out.warnings.len(), 1);
+    f.state(|s| {
+        assert!(s.created.is_empty());
+        assert!(s.unprotected.is_empty());
+    });
+}
+
+#[tokio::test]
+async fn classic_protection_is_kept_when_conversion_is_off() {
+    let f = Fake::with(vec![compliant("classic")]);
+    f.state(|s| {
+        s.protected.insert("alice/classic".into(), classic());
+    });
+    let mut p = policy();
+    p.ruleset.convert_classic = false;
+    Guard::new(f.clone(), p, false)
+        .reconcile("alice/classic")
+        .await;
+    f.state(|s| assert!(s.created.is_empty() && s.unprotected.is_empty()));
 }
 
 #[tokio::test]
 async fn dry_run_writes_nothing() {
     let mut r = compliant("dry");
     r.allow_merge_commit = true;
-    let f = Fake::with(vec![r]);
+    let f = Fake::with(vec![r, compliant("dry-classic")]);
+    f.state(|s| {
+        s.protected.insert("alice/dry-classic".into(), classic());
+    });
+    let out = Guard::new(f.clone(), policy(), true)
+        .reconcile("alice/dry-classic")
+        .await;
+    assert!(
+        out.changes
+            .contains(&"convert classic protection to ruleset main".to_string())
+    );
     let out = Guard::new(f.clone(), policy(), true)
         .reconcile("alice/dry")
         .await;
@@ -262,7 +408,7 @@ async fn excluded_repos_get_no_ruleset_but_still_fork_approval() {
 #[tokio::test]
 async fn sweep_counts_outcomes() {
     let mut c = compliant("c");
-    c.private = true;
+    c.archived = true;
     let f = Fake::with(vec![compliant("a"), compliant("b"), c, compliant("d")]);
     f.state(|s| {
         s.fail = Some("alice/d".into());

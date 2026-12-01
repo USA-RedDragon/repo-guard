@@ -1,6 +1,6 @@
 # repo-guard
 
-Keeps every public repository of one GitHub account at a fixed policy: pull request merge settings, who needs approval before fork pull request workflows run, and a default-branch ruleset on repositories that have no branch protection.
+Keeps every public repository of one GitHub account at a fixed policy: pull request merge settings, who needs approval before fork pull request workflows run, and a ruleset on the default branch.
 
 It runs as a GitHub App. GitHub sends a `repository` webhook when a repository is created, made public, transferred or edited, and `installation_repositories` when the app gains access to more repositories. repo-guard checks that repository and changes only what differs. It also checks every repository on a timer, which repairs changes made while it was down.
 
@@ -8,7 +8,8 @@ What it does to each public, non-archived repository:
 
 - Sets the merge settings in `policy.*` (defaults: no merge commits, squash and rebase on, auto-merge on, delete branch on merge on, update branch on).
 - Sets the fork pull request approval policy (default: <!-- docgen:const crate=repo-guard name=config::FORK_APPROVAL_ALL_EXTERNAL print=raw -->`"all_external_contributors"`<!-- /docgen:const -->). This also applies to forks.
-- Creates a ruleset on the default branch when the repository has no ruleset covering it and no classic branch protection. The ruleset blocks deletion and force pushes and requires pull requests with resolved review threads, with repository admins and `policy.ruleset.bypass-integration` allowed to bypass it. Existing rulesets are never changed.
+- Creates a ruleset on the default branch when no ruleset covers it. The ruleset blocks deletion and force pushes and requires pull requests with resolved review threads, with repository admins and `policy.ruleset.bypass-integration` allowed to bypass it. Existing rulesets are never changed.
+- Replaces classic branch protection on the default branch with a ruleset that enforces the same rules (`policy.ruleset.convert-classic`): required status checks with their app, required pull requests and reviews, linear history, signed commits, and blocked deletion and force pushes. The ruleset exempts the same bypass actors. Protection a ruleset cannot match the same way (enforced for admins, push restrictions, a locked branch) is left alone and logged.
 
 Private and archived repositories are skipped. GitHub does not allow the fork approval setting on private repositories.
 
@@ -108,9 +109,10 @@ Options:
 | `policy.allow-auto-merge`           | boolean        | `true`                      | `REPO_GUARD_POLICY_ALLOW_AUTO_MERGE`           | `--policy.allow-auto-merge`           | allow auto-merge on pull requests                                                                                                                      |
 | `policy.delete-branch-on-merge`     | boolean        | `true`                      | `REPO_GUARD_POLICY_DELETE_BRANCH_ON_MERGE`     | `--policy.delete-branch-on-merge`     | delete head branches after pull requests merge                                                                                                         |
 | `policy.allow-update-branch`        | boolean        | `true`                      | `REPO_GUARD_POLICY_ALLOW_UPDATE_BRANCH`        | `--policy.allow-update-branch`        | always suggest updating pull request branches                                                                                                          |
-| `policy.ruleset.enabled`            | boolean        | `true`                      | `REPO_GUARD_POLICY_RULESET_ENABLED`            | `--policy.ruleset.enabled`            | create a default-branch ruleset on repositories that have no ruleset or branch protection for it                                                       |
+| `policy.ruleset.enabled`            | boolean        | `true`                      | `REPO_GUARD_POLICY_RULESET_ENABLED`            | `--policy.ruleset.enabled`            | create a default-branch ruleset on repositories that have no ruleset for it                                                                            |
 | `policy.ruleset.name`               | string         | `main`                      | `REPO_GUARD_POLICY_RULESET_NAME`               | `--policy.ruleset.name`               | name of the ruleset to create                                                                                                                          |
 | `policy.ruleset.bypass-integration` | integer        | `2006392`                   | `REPO_GUARD_POLICY_RULESET_BYPASS_INTEGRATION` | `--policy.ruleset.bypass-integration` | GitHub App ID allowed to bypass the ruleset; 0 for none                                                                                                |
+| `policy.ruleset.convert-classic`    | boolean        | `true`                      | `REPO_GUARD_POLICY_RULESET_CONVERT_CLASSIC`    | `--policy.ruleset.convert-classic`    | replace classic branch protection on the default branch with a ruleset that enforces the same rules                                                    |
 | `policy.ruleset.exclude`            | list of string |                             | `REPO_GUARD_POLICY_RULESET_EXCLUDE`            | `--policy.ruleset.exclude`            | repository names that never get a ruleset, such as ones a workflow pushes to the default branch of                                                     |
 
 <!-- configulator:end -->
