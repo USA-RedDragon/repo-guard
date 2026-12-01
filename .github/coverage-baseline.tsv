@@ -1,0 +1,7 @@
+cmd/root.go	36	0
+internal/config/config.go	9	9
+internal/github/client.go	114	78
+internal/github/repos.go	33	6
+internal/guard/guard.go	109	94
+internal/server/server.go	102	65
+main.go	7	0
